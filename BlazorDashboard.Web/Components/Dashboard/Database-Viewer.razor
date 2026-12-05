@@ -1,0 +1,138 @@
+@using System.Text.Json
+@using Polly.CircuitBreaker
+@using Polly.Timeout
+
+@inject NorthwindApiClient NorthwindApi
+@inject ILogger<Database_Viewer> Logger
+
+@if (tables is not null)
+{
+    <div class="mb-3">
+        <label for="northwind-table" class="form-label">Northwind table</label>
+        <select id="northwind-table" class="form-select w-auto" value="@selectedTable"
+                @onchange="SelectTableAsync" disabled="@loading">
+            @foreach (var table in tables)
+            {
+                <option value="@table">@table</option>
+            }
+        </select>
+    </div>
+}
+
+@if (loading)
+{
+    <p role="status">Loading Northwind data…</p>
+}
+else if (loadFailed)
+{
+    <p class="alert alert-warning" role="alert">Northwind data is unavailable. Check that the API is running and the Northwind schema is published.</p>
+    <button type="button" class="btn btn-outline-secondary" @onclick="LoadAsync">Retry</button>
+}
+else if (page is not null)
+{
+    <div class="table-responsive" tabindex="0" role="region" aria-label="@selectedTable">
+        <table class="table table-striped align-middle">
+            <caption class="visually-hidden">@selectedTable</caption>
+            <thead>
+                <tr>
+                    @foreach (var column in page.Columns)
+                    {
+                        <th scope="col">@column</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in page.Rows)
+                {
+                    <tr>
+                        @foreach (var value in row)
+                        {
+                            <td>@(value ?? "NULL")</td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (page.Rows.Length == 0)
+    {
+        <p role="status">This table has no rows on this page.</p>
+    }
+    else
+    {
+        <p role="status">Rows @(offset + 1)–@(offset + page.Rows.Length)</p>
+    }
+}
+
+@if (page is not null)
+{
+    <div class="d-flex gap-2" role="group" aria-label="Table pagination">
+        <button type="button" class="btn btn-outline-secondary" disabled="@(loading || offset == 0)"
+                @onclick="() => ChangePageAsync(-PageSize)">Previous</button>
+        <button type="button" class="btn btn-outline-secondary" disabled="@(loading || !page.HasMore)"
+                @onclick="() => ChangePageAsync(PageSize)">Next</button>
+    </div>
+}
+
+@code {
+    private const int PageSize = 50;
+    private string[]? tables;
+    private string selectedTable = "Customers";
+    private NorthwindTablePage? page;
+    private int offset;
+    private bool loading;
+    private bool loadFailed;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private Task SelectTableAsync(ChangeEventArgs args)
+    {
+        if (loading || args.Value is not string table)
+        {
+            return Task.CompletedTask;
+        }
+
+        selectedTable = table;
+        offset = 0;
+        return LoadAsync();
+    }
+
+    private Task ChangePageAsync(int step)
+    {
+        if (loading || page is null || (step > 0 && !page.HasMore) || offset + step < 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        offset += step;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (loading)
+        {
+            return;
+        }
+
+        loading = true;
+        loadFailed = false;
+        page = null;
+
+        try
+        {
+            tables ??= await NorthwindApi.GetTablesAsync().ConfigureAwait(true);
+            page = await NorthwindApi.GetPageAsync(selectedTable, offset).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException
+            or TimeoutRejectedException or BrokenCircuitException or OperationCanceledException)
+        {
+            Logger.LogWarning(exception, "Could not load Northwind table {Table} at offset {Offset}.", selectedTable, offset);
+            loadFailed = true;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+}

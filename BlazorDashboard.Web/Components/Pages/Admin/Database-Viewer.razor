@@ -1,0 +1,8 @@
+@page "/Admin/DbViewer"
+@using BlazorDashboard.Web.Components.Dashboard
+
+<PageTitle>Database Viewer</PageTitle>
+
+<h1>Database Viewer</h1>
+
+<Database_Viewer @rendermode="@(new InteractiveServerRenderMode(prerender: false))" />

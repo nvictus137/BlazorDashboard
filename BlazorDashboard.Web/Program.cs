@@ -20,6 +20,9 @@ builder.Services.AddHttpClient<WeatherApiClient>(client =>
         client.BaseAddress = new("https+http://apiservice");
     });
 
+builder.Services.AddHttpClient<NorthwindApiClient>(client =>
+    client.BaseAddress = new("https+http://apiservice"));
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())

@@ -8,6 +8,7 @@ builder.AddServiceDefaults();
 
 // Add services to the container.
 builder.Services.AddProblemDetails();
+builder.Services.AddScoped<NorthwindTableReader>();
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
@@ -47,6 +48,21 @@ app.MapGet("/weatherforecast", () =>
 app.MapGet("/orders", (DashboardDbContext database, CancellationToken cancellationToken) =>
     database.GetOrdersAsync(cancellationToken))
     .WithName("GetOrders");
+
+app.MapGet("/northwind/tables", () => NorthwindTableReader.Tables);
+
+app.MapGet("/northwind/tables/{table}", async (
+    string table, int? offset, NorthwindTableReader reader, CancellationToken cancellationToken) =>
+{
+    var start = offset ?? 0;
+    if (start < 0 || start > int.MaxValue - NorthwindTableReader.PageSize)
+    {
+        return Results.BadRequest("Offset is out of range.");
+    }
+
+    var page = await reader.ReadAsync(table, start, cancellationToken);
+    return page is null ? Results.NotFound() : Results.Ok(page);
+});
 
 app.MapDefaultEndpoints();
 

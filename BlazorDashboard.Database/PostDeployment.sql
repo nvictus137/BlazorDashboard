@@ -16,3 +16,6 @@ BEGIN
         WHERE existing.[Id] = sample.[Id]
     );
 END;
+GO
+
+:r .\Northwind\Seed.sql
